@@ -918,6 +918,10 @@
           </h3>
           <div class="kpi-grid kpi-3" id="tvaRunKpi" style="margin:0 0 14px;"></div>
           <div class="tva-controls">
+            <span class="toggle" id="tvaProdLevelToggle" style="display:none;">
+              <button class="tg active" id="tvaProdLvlGroup" data-mode="group">Product Group</button>
+              <button class="tg" id="tvaProdLvlProduct" data-mode="product">Product</button>
+            </span>
             <span style="font-size:12px;color:var(--muted);">Metrik:</span>
             <span class="toggle" id="tvaMetricToggle">
               <button class="tg active" id="tvaMetricNet" data-mode="net">Net Amount (Rp)</button>
@@ -3331,8 +3335,13 @@ wireToggle('smNet','smVol', m=>SM_MODE=m, ()=>renderSalesman(CURRENT_ROWS));
 wireToggle('smRankNet','smRankQty', m=>SM_RANK_MODE=m, ()=>renderSalesman(CURRENT_ROWS));
 wireToggle('ovTrendVal','ovTrendGrowth', m=>OV_TREND_MODE=m, ()=>renderOverview(CURRENT_ROWS));
 wireMultiToggle(['ovTrendMNet','ovTrendMGross','ovTrendMProfit'], m=>OV_TREND_METRIC=m, ()=>renderOverview(CURRENT_ROWS));
-wireMultiToggle(['tvaLvlSalesman','tvaLvlProduct','tvaLvlDealer'], m=>TVA_LEVEL=m, ()=>renderTargetVsActual(CURRENT_ROWS));
+wireMultiToggle(['tvaLvlSalesman','tvaLvlProduct','tvaLvlDealer'], m=>{
+  TVA_LEVEL=m;
+  const pt=document.getElementById('tvaProdLevelToggle');
+  if(pt) pt.style.display = (m==="product") ? "" : "none";
+}, ()=>renderTargetVsActual(CURRENT_ROWS));
 wireMultiToggle(['tvaMetricNet','tvaMetricQty'], m=>TVA_METRIC=m, ()=>renderTargetVsActual(CURRENT_ROWS));
+wireMultiToggle(['tvaProdLvlGroup','tvaProdLvlProduct'], m=>TVA_PROD_LEVEL=m, ()=>renderTargetVsActual(CURRENT_ROWS));
 // BO Target vs Actual level/metric toggles (separate state: BO_TVA_LEVEL / BO_TVA_METRIC)
 wireMultiToggle(['boTvaLvlSalesman','boTvaLvlProduct','boTvaLvlDealer'], m=>BO_TVA_LEVEL=m, ()=>renderBOTargetVsActual(BO_CURRENT));
 wireMultiToggle(['boTvaMetricNet','boTvaMetricQty'], m=>BO_TVA_METRIC=m, ()=>renderBOTargetVsActual(BO_CURRENT));
@@ -3726,8 +3735,9 @@ function renderTargetVsActual(rows){
   const months=tvaSelectedMonths();
 
   // grouping key per level
+  const prodIsFine = level==="product" && TVA_PROD_LEVEL==="product";
   const keyFn = level==="salesman" ? (r=>fieldVal(r,"Salesman"))
-             : level==="product"  ? (r=>productName(r["Matl group"]))
+             : level==="product"  ? (prodIsFine ? (r=>productLevelName(r["Matl group"])) : (r=>productName(r["Matl group"])))
              : (r=>custLabelOf(r));   // "dealer" = customer
 
   // actuals for the currently filtered rows
@@ -3739,9 +3749,10 @@ function renderTargetVsActual(rows){
     : level==="product"  ? PRODUCT_TARGETS_LOADED
     : DEALER_TARGETS_LOADED;
 
-  const levelLabel = level==="salesman"?"Salesman" : level==="product"?"Product" : "Dealer";
+  const levelLabel = level==="salesman"?"Salesman" : level==="product"?(prodIsFine?"Product":"Product Group") : "Dealer";
   scopeNote.textContent = (months.length? months.map(ymToLabel).join(", ") : "semua periode")
-    + (targetsAvailable? "" : " · target "+levelLabel+" belum diset");
+    + (targetsAvailable? "" : " · target "+levelLabel+" belum diset")
+    + (prodIsFine? " · target diupload per Product Group akan cocok jika nama cocok persis dengan nama Product" : "");
 
   // ---- aggregate totals for the running-target KPI cards ----
   let totActual=0; for(const v of actual.values()) totActual+=v;
@@ -3942,6 +3953,7 @@ function ovMetricLabel(){
        : OV_TREND_METRIC==="profit" ? "Gross Profit" : "Net Amount";
 }
 let TVA_LEVEL="salesman";  // salesman | product | dealer
+let TVA_PROD_LEVEL="group";  // "group" | "product" — only relevant when TVA_LEVEL==="product"
 let TVA_METRIC="net";      // net | qty
 function renderRegion(rows){
   ACTIVE_PALETTE=paletteFor('region');
